@@ -1,5 +1,49 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, formatAddressLine, formatClientLine, formatPhasePrice, parseLines, quoteFileName } from "./quoteDocument";
+import {
+  addMonths,
+  discountedPrice,
+  formatAddressLine,
+  formatClientLine,
+  formatDiscount,
+  formatPhasePrice,
+  normalizePhaseDiscount,
+  parseLines,
+  quoteFileName,
+} from "./quoteDocument";
+
+describe("sleva u fáze", () => {
+  it("počítá cenu po slevě v procentech i v Kč", () => {
+    expect(discountedPrice(55000, { typ: "procento", hodnota: 10 })).toBe(49500);
+    expect(discountedPrice(55000, { typ: "castka", hodnota: 5000 })).toBe(50000);
+    expect(discountedPrice(55000, { typ: null, hodnota: 10 })).toBe(55000);
+  });
+
+  it("procenta zaokrouhlí na celé koruny", () => {
+    expect(discountedPrice(25555, { typ: "procento", hodnota: 15 })).toBe(21722);
+  });
+
+  it("nulová sleva znamená bez slevy", () => {
+    expect(normalizePhaseDiscount(55000, "procento", 0)).toEqual({ ok: true, value: { typ: null, hodnota: 0 } });
+    expect(normalizePhaseDiscount(55000, null, 10)).toEqual({ ok: true, value: { typ: null, hodnota: 0 } });
+  });
+
+  it("nedovolí víc než 100 %, zápornou slevu ani slevu vyšší než cena", () => {
+    expect(normalizePhaseDiscount(55000, "procento", 120).ok).toBe(false);
+    expect(normalizePhaseDiscount(55000, "castka", -5).ok).toBe(false);
+    expect(normalizePhaseDiscount(55000, "castka", 60000).ok).toBe(false);
+  });
+
+  it("slevu v Kč zaokrouhlí na celé koruny", () => {
+    expect(normalizePhaseDiscount(55000, "castka", 4999.6)).toEqual({ ok: true, value: { typ: "castka", hodnota: 5000 } });
+  });
+
+  it("formátuje slevu pro PDF", () => {
+    expect(formatDiscount({ typ: "procento", hodnota: 10 })).toBe("sleva 10 %");
+    expect(formatDiscount({ typ: "procento", hodnota: 12.5 })).toBe("sleva 12,5 %");
+    expect(formatDiscount({ typ: "castka", hodnota: 5000 })).toBe("sleva 5 000 Kč");
+    expect(formatDiscount({ typ: null, hodnota: 0 })).toBe("");
+  });
+});
 
 describe("formatPhasePrice", () => {
   it("formátuje jako ve vzoru, s nezlomitelnou mezerou", () => {

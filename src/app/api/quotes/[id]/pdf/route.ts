@@ -2,7 +2,7 @@ import { formatContactName } from "@/engine/contacts";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { renderQuotePdf, type QuotePdfData, type QuotePdfPhase, type QuotePdfSupplier } from "@/lib/quotePdf";
-import { formatClientLine, formatAddressLine, parseLines, quoteFileName } from "@/lib/quoteDocument";
+import { formatClientLine, formatAddressLine, parseLines, quoteFileName, type PhaseDiscountType } from "@/lib/quoteDocument";
 import { resolveSupplierProfile, supplierAddress } from "@/lib/supplierProfiles";
 
 interface AddressRow {
@@ -78,7 +78,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       )
       .eq("id", id)
       .single(),
-    supabase.from("quote_phases").select("kod, nazev, odrazky, cena").eq("quote_id", id).order("sort_order"),
+    supabase.from("quote_phases").select("kod, nazev, odrazky, cena, sleva_typ, sleva_hodnota").eq("quote_id", id).order("sort_order"),
     supabase.from("quote_items").select("name, line_total").eq("quote_id", id).order("sort_order"),
     supabase
       .from("users")
@@ -149,9 +149,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         : "");
 
   // Starší nabídky mají položky místo fází — vytisknou se jako fáze bez odrážek.
-  const phaseRows = (phases ?? []) as { kod: string | null; nazev: string; odrazky: string[]; cena: number }[];
+  const phaseRows = (phases ?? []) as {
+    kod: string | null;
+    nazev: string;
+    odrazky: string[];
+    cena: number;
+    sleva_typ: PhaseDiscountType | null;
+    sleva_hodnota: number;
+  }[];
   const pdfPhases: QuotePdfPhase[] = [
-    ...phaseRows.map((p) => ({ nazev: p.nazev, odrazky: p.odrazky ?? [], cena: Number(p.cena) })),
+    ...phaseRows.map((p) => ({
+      nazev: p.nazev,
+      odrazky: p.odrazky ?? [],
+      cena: Number(p.cena),
+      sleva: { typ: p.sleva_typ, hodnota: Number(p.sleva_hodnota) },
+    })),
     ...((items ?? []) as { name: string; line_total: number }[]).map((i) => ({
       nazev: i.name,
       odrazky: [],

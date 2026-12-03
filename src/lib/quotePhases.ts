@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PhaseDiscountType } from "./quoteDocument";
 
 export interface QuotePhase {
   id: string;
@@ -6,6 +7,11 @@ export interface QuotePhase {
   nazev: string;
   odrazky: string[];
   cena: number;
+  /** null = bez slevy. */
+  sleva_typ: PhaseDiscountType | null;
+  sleva_hodnota: number;
+  /** Počítá databáze (generovaný sloupec). */
+  cena_po_sleve: number;
   sort_order: number;
 }
 
@@ -14,9 +20,11 @@ export interface NewQuotePhase {
   nazev: string;
   odrazky: string[];
   cena: number;
+  sleva_typ?: PhaseDiscountType | null;
+  sleva_hodnota?: number;
 }
 
-export const QUOTE_PHASE_COLUMNS = "id, kod, nazev, odrazky, cena, sort_order";
+export const QUOTE_PHASE_COLUMNS = "id, kod, nazev, odrazky, cena, sleva_typ, sleva_hodnota, cena_po_sleve, sort_order";
 
 /**
  * Ověří, že nabídka patří do mé organizace (RLS: cizí nabídku SELECT neuvidí). Bez toho by šlo
@@ -35,7 +43,12 @@ export async function listQuotePhases(supabase: SupabaseClient, quoteId: string)
     .eq("quote_id", quoteId)
     .order("sort_order");
   if (error) throw error;
-  return (data ?? []).map((p) => ({ ...p, cena: Number(p.cena) })) as QuotePhase[];
+  return (data ?? []).map((p) => ({
+    ...p,
+    cena: Number(p.cena),
+    sleva_hodnota: Number(p.sleva_hodnota),
+    cena_po_sleve: Number(p.cena_po_sleve),
+  })) as QuotePhase[];
 }
 
 /** Přidá fáze na konec nabídky. */
@@ -53,6 +66,8 @@ export async function appendQuotePhases(supabase: SupabaseClient, quoteId: strin
         nazev: p.nazev.trim(),
         odrazky: p.odrazky.map((o) => o.trim()).filter(Boolean),
         cena: p.cena,
+        sleva_typ: p.sleva_typ ?? null,
+        sleva_hodnota: p.sleva_hodnota ?? 0,
         sort_order: start + i,
       })),
     )

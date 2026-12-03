@@ -4,7 +4,7 @@ import { z } from "zod";
 import { createRecord, updateRecord } from "@/engine/Database";
 import { returnPluginError } from "@/customization/plugins";
 import { formatContactName } from "@/engine/contacts";
-import { addMonths, formatClientLine } from "@/lib/quoteDocument";
+import { addMonths, formatClientLine, normalizePhaseDiscount } from "@/lib/quoteDocument";
 import {
   appendQuotePhases,
   listQuotePhases,
@@ -28,8 +28,13 @@ export const QUOTE_PHASE_INPUT = z
     nazev: z.string().min(1).optional().describe("Název fáze; u šablony ho přepíše"),
     odrazky: z.array(z.string()).optional().describe("Odrážky s obsahem fáze; u šablony je nahradí"),
     cena: z.number().min(0).optional().describe("Cena fáze v Kč (bez DPH u plátce)"),
+    sleva_procento: z.number().min(0).max(100).optional().describe("Sleva na fázi v procentech (např. 10)"),
+    sleva_kc: z.number().min(0).optional().describe("Sleva na fázi pevnou částkou v Kč (nejvýš cena fáze)"),
   })
-  .refine((p) => p.template || p.nazev, { message: "Fáze potřebuje template nebo nazev." });
+  .refine((p) => p.template || p.nazev, { message: "Fáze potřebuje template nebo nazev." })
+  .refine((p) => p.sleva_procento === undefined || p.sleva_kc === undefined, {
+    message: "Sleva je buď v procentech (sleva_procento), nebo v Kč (sleva_kc), ne obojí.",
+  });
 
 type QuotePhaseInput = z.infer<typeof QUOTE_PHASE_INPUT>;
 
@@ -39,11 +44,21 @@ async function buildPhases(supabase: SupabaseClient, inputs: QuotePhaseInput[]):
   let t = 0;
   return inputs.map((p) => {
     const base = p.template ? fromTemplates[t++] : { kod: null, nazev: "", odrazky: [], cena: 0 };
+    const nazev = p.nazev ?? base.nazev;
+    const cena = p.cena ?? base.cena;
+    const sleva = normalizePhaseDiscount(
+      cena,
+      p.sleva_procento !== undefined ? "procento" : p.sleva_kc !== undefined ? "castka" : null,
+      p.sleva_procento ?? p.sleva_kc,
+    );
+    if (!sleva.ok) throw new Error(`Fáze „${nazev}“: ${sleva.error}`);
     return {
       kod: base.kod,
-      nazev: p.nazev ?? base.nazev,
+      nazev,
       odrazky: p.odrazky ?? base.odrazky,
-      cena: p.cena ?? base.cena,
+      cena,
+      sleva_typ: sleva.value.typ,
+      sleva_hodnota: sleva.value.hodnota,
     };
   });
 }
@@ -74,7 +89,15 @@ async function quoteDetail(supabase: SupabaseClient, quoteId: string) {
   if (!quote) return null;
   return {
     ...quote,
-    faze: phases.map(({ kod, nazev, odrazky, cena }) => ({ kod, nazev, odrazky, cena })),
+    faze: phases.map(({ kod, nazev, odrazky, cena, sleva_typ, sleva_hodnota, cena_po_sleve }) => ({
+      kod,
+      nazev,
+      odrazky,
+      cena,
+      ...(sleva_typ === "procento" ? { sleva_procento: sleva_hodnota } : {}),
+      ...(sleva_typ === "castka" ? { sleva_kc: sleva_hodnota } : {}),
+      cena_po_sleve,
+    })),
     pdf: `/api/quotes/${quoteId}/pdf`,
   };
 }

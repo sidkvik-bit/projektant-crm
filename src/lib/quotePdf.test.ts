@@ -46,6 +46,17 @@ describe("renderQuotePdf", () => {
     expect(countPdfPages(await renderQuotePdf(data))).toBe(2);
   }, 30000);
 
+  it("vyrenderuje fázi se slevou (původní cena, sleva, cena po slevě)", async () => {
+    const data: QuotePdfData = {
+      ...quote(3),
+      phases: [
+        { nazev: "Studie", cena: 55000, odrazky: ["Odrážka"], sleva: { typ: "procento", hodnota: 10 } },
+        { nazev: "DSP", cena: 80000, odrazky: ["Odrážka"], sleva: { typ: "castka", hodnota: 5000 } },
+      ],
+    };
+    expect(countPdfPages(await renderQuotePdf(data))).toBe(1);
+  }, 30000);
+
   it("krátkou nabídku vyrenderuje na jednu stranu napoprvé", async () => {
     expect(countPdfPages(await renderQuotePdf(quote(3)))).toBe(1);
   }, 30000);

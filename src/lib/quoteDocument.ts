@@ -65,6 +65,58 @@ export function formatPhasePrice(value: number): string {
   return `${rounded < 0 ? "-" : ""}${digits},-`;
 }
 
+// --- Sleva u fáze ---
+//
+// Databáze počítá cenu po slevě sama (sloupec quote_phases.cena_po_sleve). Tyhle funkce dělají
+// totéž pro formulář před uložením a hlídají vstup, ať se do databáze nedostane nesmysl.
+
+export type PhaseDiscountType = "procento" | "castka";
+
+export interface PhaseDiscount {
+  typ: PhaseDiscountType | null;
+  hodnota: number;
+}
+
+/** Cena po slevě — stejný výpočet jako generovaný sloupec cena_po_sleve (celé koruny). */
+export function discountedPrice(cena: number, sleva: PhaseDiscount): number {
+  if (sleva.typ === "procento") return Math.round((cena * (100 - sleva.hodnota)) / 100);
+  if (sleva.typ === "castka") return Math.max(cena - sleva.hodnota, 0);
+  return cena;
+}
+
+export function hasDiscount(sleva: PhaseDiscount): boolean {
+  return sleva.typ !== null && sleva.hodnota > 0;
+}
+
+/**
+ * Ověří slevu proti ceně fáze a vrátí ji ve tvaru pro uložení. Nulová sleva = bez slevy
+ * (typ null), ať se v PDF neukazuje „sleva 0 %“. Sleva v Kč se zaokrouhlí na celé koruny.
+ */
+export function normalizePhaseDiscount(
+  cena: number,
+  typ: PhaseDiscountType | null | undefined,
+  hodnota: number | null | undefined,
+): { ok: true; value: PhaseDiscount } | { ok: false; error: string } {
+  const value = Number(hodnota ?? 0);
+  if (!typ || !value) return { ok: true, value: { typ: null, hodnota: 0 } };
+  if (!Number.isFinite(value) || value < 0) return { ok: false, error: "Sleva nemůže být záporná." };
+  if (typ === "procento") {
+    if (value > 100) return { ok: false, error: "Sleva v procentech může být nejvýš 100 %." };
+    return { ok: true, value: { typ, hodnota: Math.round(value * 100) / 100 } };
+  }
+  const rounded = Math.round(value);
+  if (rounded > cena) return { ok: false, error: "Sleva v Kč nemůže být vyšší než cena fáze." };
+  return { ok: true, value: { typ, hodnota: rounded } };
+}
+
+/** „sleva 10 %“ / „sleva 12,5 %“ / „sleva 5 000 Kč“ — pro PDF a formulář. */
+export function formatDiscount(sleva: PhaseDiscount): string {
+  if (!hasDiscount(sleva)) return "";
+  if (sleva.typ === "procento") return `sleva ${String(sleva.hodnota).replace(".", ",")} %`;
+  const digits = Math.round(sleva.hodnota).toString().replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+  return `sleva ${digits}${NBSP}Kč`;
+}
+
 /** Odrážky z textarea: jeden řádek = jedna odrážka, prázdné řádky pryč. */
 export function parseLines(text: string | null | undefined): string[] {
   return (text ?? "")

@@ -183,7 +183,7 @@ export default async function QuoteDetailPage({
               {/* Klíč z obsahu fází: po každé změně se náhled načte znovu. Změny polí formuláře
                   se projeví po uložení (stránka se obnoví). */}
               <iframe
-                key={phases.map((p) => `${p.id}:${p.nazev}:${p.cena}:${p.odrazky.length}:${p.sort_order}`).join("|")}
+                key={phases.map((p) => `${p.id}:${p.nazev}:${p.cena}:${p.cena_po_sleve}:${p.odrazky.length}:${p.sort_order}`).join("|")}
                 src={`/api/quotes/${id}/pdf?inline=1`}
                 title="Náhled PDF nabídky"
                 className="h-[1100px] w-full rounded-lg border"
