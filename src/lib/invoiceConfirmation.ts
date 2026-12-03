@@ -28,7 +28,7 @@ export async function describeInvoiceGeneration(
   // Faktura dostane VŽDY všechny fáze nabídky a k nim vybrané (jinak všechny) položky —
   // stejně jako RPC generate_invoice_from_quote.
   const [phasesResult, itemsResult] = await Promise.all([
-    supabase.from("quote_phases").select("id, nazev, cena, updated_at").eq("quote_id", quoteId).order("sort_order"),
+    supabase.from("quote_phases").select("id, nazev, cena_po_sleve, updated_at").eq("quote_id", quoteId).order("sort_order"),
     supabase
       .from("quote_items")
       .select("id, name, quantity, unit, unit_price, line_total, updated_at")
@@ -57,7 +57,7 @@ export async function describeInvoiceGeneration(
     .slice(0, 12);
 
   const items = [
-    ...phases.map((p) => ({ id: p.id, name: p.nazev, quantity: 1, unit: "fáze", unit_price: Number(p.cena), line_total: Number(p.cena) })),
+    ...phases.map((p) => ({ id: p.id, name: p.nazev, quantity: 1, unit: "fáze", unit_price: Number(p.cena_po_sleve), line_total: Number(p.cena_po_sleve) })),
     ...selected.map((i) => ({ id: i.id, name: i.name, quantity: i.quantity, unit: i.unit, unit_price: i.unit_price, line_total: i.line_total })),
   ];
   return {

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PluginError, runPlugins } from "@/customization/plugins";
 import { loadCustomizations } from "@/customization/repository";
 import { appendQuotePhases, moveQuotePhase, phasesFromTemplates } from "@/lib/quotePhases";
-import { parseLines } from "@/lib/quoteDocument";
+import { normalizePhaseDiscount, parseLines, type PhaseDiscountType } from "@/lib/quoteDocument";
 
 function basePath(quoteId: string) {
   return `/quotes/${quoteId}`;
@@ -120,15 +120,20 @@ export async function addEmptyQuotePhase(quoteId: string) {
 export async function updateQuotePhase(
   quoteId: string,
   phaseId: string,
-  values: { nazev: string; odrazky: string; cena: number },
+  values: { nazev: string; odrazky: string; cena: number; slevaTyp: PhaseDiscountType | null; slevaHodnota: number },
 ) {
+  const cena = Number.isFinite(values.cena) && values.cena >= 0 ? values.cena : 0;
+  const sleva = normalizePhaseDiscount(cena, values.slevaTyp, values.slevaHodnota);
+  if (!sleva.ok) throw new Error(sleva.error);
   const supabase = await createClient();
   const { error } = await supabase
     .from("quote_phases")
     .update({
       nazev: values.nazev.trim() || "Fáze",
       odrazky: parseLines(values.odrazky),
-      cena: Number.isFinite(values.cena) && values.cena >= 0 ? values.cena : 0,
+      cena,
+      sleva_typ: sleva.value.typ,
+      sleva_hodnota: sleva.value.hodnota,
     })
     .eq("id", phaseId)
     .eq("quote_id", quoteId);

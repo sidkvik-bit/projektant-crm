@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createElement } from "react";
 import { Document, Page, View, Text, Image, StyleSheet, Font, renderToBuffer } from "@react-pdf/renderer";
-import { formatPhasePrice } from "./quoteDocument";
+import { discountedPrice, formatDiscount, formatPhasePrice, hasDiscount, type PhaseDiscount } from "./quoteDocument";
 
 // Rozvržení přesně podle referenčního vzoru kanceláře (Vzor_CN_VHarch.html): A4, rozměry v mm,
 // Roboto Light, patička Roboto Italic. Standardní PDF fonty neumí českou diakritiku, Roboto
@@ -68,6 +68,9 @@ function createStyles(density: number) {
     alignItems: "flex-end",
   },
   price: { fontWeight: 400, textDecoration: "underline" },
+  // Sleva: „55 000,-   sleva 10 %   49 500,-“ — původní cena přeškrtnutá, platí ta podtržená.
+  discountRow: { flexDirection: "row", alignItems: "baseline", gap: mm(5) },
+  priceBefore: { textDecoration: "line-through" },
   totals: { alignItems: "flex-end", marginTop: mm(-2), marginBottom: gap(6) },
   notes: { fontSize: 9.5, lineHeight: 1.15 + 0.15 * density, marginTop: gap(2) },
   placeDate: {
@@ -101,6 +104,8 @@ export interface QuotePdfPhase {
   nazev: string;
   odrazky: string[];
   cena: number;
+  /** Bez slevy chybí (nebo typ null). */
+  sleva?: PhaseDiscount;
 }
 
 export interface QuotePdfSupplier {
@@ -194,7 +199,15 @@ export function QuotePdfDocument({ data, density = 1 }: { data: QuotePdfData; de
             </Text>
             {phase.odrazky.length > 0 ? <Bullets items={phase.odrazky} styles={styles} /> : null}
             <View style={styles.priceBox} wrap={false}>
-              <Text style={styles.price}>{formatPhasePrice(phase.cena)}</Text>
+              {phase.sleva && hasDiscount(phase.sleva) ? (
+                <View style={styles.discountRow}>
+                  <Text style={styles.priceBefore}>{formatPhasePrice(phase.cena)}</Text>
+                  <Text>{formatDiscount(phase.sleva)}</Text>
+                  <Text style={styles.price}>{formatPhasePrice(discountedPrice(phase.cena, phase.sleva))}</Text>
+                </View>
+              ) : (
+                <Text style={styles.price}>{formatPhasePrice(phase.cena)}</Text>
+              )}
             </View>
           </View>
         ))}
